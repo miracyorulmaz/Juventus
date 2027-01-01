@@ -144,6 +144,7 @@ export async function addGalleryImages(formData: FormData) {
     const baseTitle = formString(formData, 'title') || 'Akademi Galerisi';
     const baseOrder = Number(formString(formData, 'display_order') || 0);
     const uploaded: string[] = [];
+    const rows: Array<ReturnType<typeof gallerySchema.parse>> = [];
     try {
       for (let index = 0; index < files.length; index += 1) {
         const imageUrl = await uploadImage(supabase, 'gallery-images', files[index]);
@@ -159,9 +160,11 @@ export async function addGalleryImages(formData: FormData) {
           display_order: baseOrder + index,
           is_visible: formBoolean(formData, 'is_visible'),
         });
-        const { error } = await supabase.from('gallery_images').insert(row);
-        if (error) throw error;
+        rows.push(row);
       }
+      // Insert the batch only after every uploaded image has passed verification.
+      const { error } = await supabase.from('gallery_images').insert(rows);
+      if (error) throw error;
     } catch (error) {
       await Promise.all(uploaded.map((url) => removeStorageAsset(supabase, 'gallery-images', url)));
       throw error;

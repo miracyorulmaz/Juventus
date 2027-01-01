@@ -21,19 +21,43 @@ export async function uploadImage(
   }
 
   const path = `${crypto.randomUUID()}.webp`;
-  const optimized = await sharp(Buffer.from(await file.arrayBuffer()))
+  const input = Buffer.from(await file.arrayBuffer());
+  const optimized = await sharp(input, { failOn: 'warning' })
     .rotate()
     .resize({ width: 2400, height: 2400, fit: 'inside', withoutEnlargement: true })
     .webp({ quality: 86, effort: 4 })
-    .toBuffer();
-  const { error } = await supabase.storage.from(bucket).upload(path, optimized, {
+    .toBuffer()
+    .catch(() => {
+      throw new Error('Görsel açılamadı. Lütfen geçerli bir JPG, PNG veya WebP dosyası seçin.');
+    });
+
+  // Use a multipart file, preserving WebP bytes across fetch wrappers.
+  const storage = supabase.storage.from(bucket);
+  const image = new Blob([new Uint8Array(optimized)], { type: 'image/webp' });
+  const { error } = await storage.upload(path, image, {
     contentType: 'image/webp',
     cacheControl: '31536000',
     upsert: false,
   });
   if (error) throw error;
 
-  const { data } = supabase.storage.from(bucket).getPublicUrl(path);
+  // Never replace the existing photo until the new file has been verified.
+  try {
+    const { data: saved, error: readError } = await storage.download(path);
+    if (
+      readError ||
+      !saved ||
+      saved.size !== optimized.length ||
+      !optimized.equals(Buffer.from(await saved.arrayBuffer()))
+    ) {
+      throw new Error('Fotoğraf doğrulanamadı. Lütfen tekrar deneyin.');
+    }
+  } catch (cause) {
+    await storage.remove([path]).catch(() => undefined);
+    throw cause;
+  }
+
+  const { data } = storage.getPublicUrl(path);
   return data.publicUrl;
 }
 
