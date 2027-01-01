@@ -152,14 +152,12 @@ Proses içi rate limit temel spam korumasıdır. Yoğun trafik altında dağıt�
 
 ## Kayıt başvurusu e-posta bildirimi
 
-Kayıt formu başarıyla gönderildiğinde başvuru önce Supabase'e kaydedilir. Kayıt tamamlandıktan sonra Resend üzerinden, Admin → Genel Ayarlar ekranındaki **E-posta** alanına bir bildirim gönderilir. E-posta servisi geçici hata verse bile Supabase kaydı korunur ve başvuru yönetim panelinden görülebilir.
+Ön kayıt formu önce başvuruyu Supabase'e kaydeder. Ardından Resend üzerinden bildirim gönderir. E-posta servisi hata verse bile başvuru panelde kalır. Geçmiş kayıtlar otomatik olarak gönderilmez.
 
-1. [Resend](https://resend.com) hesabını Admin → Genel Ayarlar ekranındaki bildirim e-postasıyla oluşturun.
-2. Resend → API Keys bölümünden bir API key üretin.
-3. Vercel → Project Settings → Environment Variables bölümüne `RESEND_API_KEY` değerini ve `RESEND_FROM_EMAIL` için `Juventus Academy Batikent <onboarding@resend.dev>` değerini ekleyin.
-4. Vercel'de yeni deployment başlatın ve test kayıt formu gönderin.
-
-Resend'in `onboarding@resend.dev` test göndericisi yalnızca Resend hesabıyla ilişkili kendi e-posta adresinize mail gönderebilir. Yönetim panelindeki alıcı adresini daha sonra farklı bir adrese çevirirseniz veya markalı bir gönderici istiyorsanız Resend → Domains bölümünde size ait alan adını SPF ve DKIM kayıtlarıyla doğrulayın; ardından `RESEND_FROM_EMAIL` değerini örneğin `Juventus Academy Batikent <kayit@updates.sizinalanadiniz.com>` olarak güncelleyin. Her başvuru benzersiz bir idempotency anahtarıyla gönderildiği için aynı bildirim yeniden denendiğinde çift mail riski azaltılır.
+1. [Resend](https://resend.com/domains) üzerinden gönderen alan adını doğrulayın. Test göndericisi `onboarding@resend.dev` yalnızca Resend hesap sahibine gönderim yapabilir.
+2. Resend'de yalnızca gönderim yetkisi olan bir API anahtarı oluşturun. Vercel'de ilgili projenin Production ortamına `RESEND_API_KEY` değişkenini hassas değer olarak ekleyin. `RESEND_FROM_EMAIL` için doğrulanmış bir gönderen kullanın.
+3. Varsayılan alıcı yönetim panelindeki Genel Ayarlar bölümünde kayıtlı iletişim adresidir. Ayrı bir alıcı için sunucuda `REGISTRATION_NOTIFICATION_EMAIL` tanımlayın. Özel alıcı sitede yayımlanmaz.
+4. Ortam değişkenlerini değiştirdikten sonra yeniden dağıtım yapın. Genel Ayarlar bölümünde alıcıyı kontrol edip **Test e-postası gönder** düğmesini kullanın. Bu işlem başvuru oluşturmaz. Resend kabulünden sonra gelen kutusunu ve spam klasörünü kontrol edin.
 
 ## Google Maps güvenliği
 
@@ -169,7 +167,7 @@ Admin paneli iframe HTML kabul etmez. Yalnızca HTTPS kullanan izinli Google Map
 
 1. GitHub repository'sini Vercel'e bağlayın.
 2. Framework Preset olarak Next.js seçin.
-3. Project Settings → Environment Variables bölümüne üç Supabase değişkenini ve iki Resend değişkenini Production, Preview ve Development kapsamlarında ekleyin.
+3. Project Settings → Environment Variables bölümüne üç Supabase değişkenini ekleyin. E-posta için yukarıdaki kurulum adımlarını uygulayın. Test ortamlarında ayrı test anahtarı ve alıcı kullanın.
 4. `main` branch'ine push yapın veya Vercel üzerinden yeniden deploy başlatın.
 
 ```bash

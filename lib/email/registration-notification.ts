@@ -10,46 +10,64 @@ type SendRegistrationNotificationInput = RegistrationNotificationProps & {
   recipient: string;
 };
 
+export function notificationConfig() {
+  const recipient = process.env.REGISTRATION_NOTIFICATION_EMAIL?.trim();
+  const from = process.env.RESEND_FROM_EMAIL?.trim();
+  const hasKey = Boolean(process.env.RESEND_API_KEY?.trim());
+  return { recipient, hasKey, from, ready: hasKey && Boolean(from) };
+}
+
+type Message = { subject: string; text: string; html?: string };
+
+async function send(recipient: string, message: Message, key: string) {
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  const config = notificationConfig();
+  const to = config.recipient || recipient.trim();
+  if (!apiKey || !config.from || !to) {
+    console.warn('Registration notification skipped: missing configuration.');
+    return { sent: false as const, reason: 'not-configured' as const };
+  }
+
+  try {
+    const { data, error } = await new Resend(apiKey).emails.send(
+      { from: config.from, to: [to], ...message },
+      { idempotencyKey: key },
+    );
+    if (error || !data?.id) {
+      console.error('Registration notification rejected', error?.name, error?.statusCode);
+      return { sent: false as const, reason: 'provider-error' as const };
+    }
+    return { sent: true as const, id: data.id };
+  } catch {
+    console.error('Registration notification request failed.');
+    return { sent: false as const, reason: 'provider-error' as const };
+  }
+}
+
 export async function sendRegistrationNotification({
   recipient,
   ...application
 }: SendRegistrationNotificationInput) {
-  const apiKey = process.env.RESEND_API_KEY?.trim();
-  if (!apiKey) {
-    console.warn('Registration notification skipped: RESEND_API_KEY is not configured.');
-    return { sent: false as const, reason: 'not-configured' as const };
-  }
-
-  const from = process.env.RESEND_FROM_EMAIL?.trim();
-  if (!from) {
-    console.warn('Registration notification skipped: RESEND_FROM_EMAIL is not configured.');
-    return { sent: false as const, reason: 'not-configured' as const };
-  }
-
-  const resend = new Resend(apiKey);
-
-  try {
-    const { data, error } = await resend.emails.send(
-      {
-        from,
-        to: [recipient],
-        subject: `Yeni kayıt başvurusu: ${application.playerName}`,
-        react: RegistrationNotificationEmail(application),
-        text: createPlainText(application),
-      },
-      { idempotencyKey: `registration-application/${application.applicationId}` },
-    );
-
-    if (error) {
-      console.error('Registration notification could not be sent.', error);
-      return { sent: false as const, reason: 'provider-error' as const };
+  const message: Message = {
+    subject: 'Yeni kayıt başvurusu',
+    text: createPlainText(application),
+  };
+  if (notificationConfig().ready) {
+    try {
+      const { render } = await import('@react-email/render');
+      message.html = await render(RegistrationNotificationEmail(application));
+    } catch {
+      console.warn('Registration notification: using plain text.');
     }
-
-    return { sent: true as const, id: data?.id };
-  } catch (error) {
-    console.error('Registration notification could not be sent.', error);
-    return { sent: false as const, reason: 'provider-error' as const };
   }
+  return send(recipient, message, `registration-application/${application.applicationId}`);
+}
+
+export async function sendNotificationTest(recipient: string) {
+  return send(recipient, {
+    subject: 'Ön kayıt bildirim testi',
+    text: 'Bu ileti yönetim panelinden gönderilen bir testtir. Yeni bir başvuru oluşturulmadı.',
+  }, `registration-test/${Math.floor(Date.now() / 60000)}`);
 }
 
 function createPlainText(application: RegistrationNotificationProps) {
